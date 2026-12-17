@@ -4,7 +4,7 @@
 CapaCloud Corp (Defense.Codes)
 Correspondence: ceo@capa.cloud
 
-*Manuscript prepared for peer review. Status of the study: **not pre-registered**. Code, frozen protocol, sealed outputs and scores: https://github.com/jaybhaduri/Timesfm-Solar-Storm-Test (private at the time of writing; see Data and code availability).*
+*Manuscript prepared for peer review. Status of the study: **not pre-registered**. Code, frozen protocol, sealed outputs and scores: https://github.com/jaybhaduri/Timesfm-Solar-Storm-Test.*
 
 ## Abstract
 
@@ -198,15 +198,15 @@ Zero-shot TimesFM 3.0 recovers the central shape of the recovery phase after sev
 
 ## Data and code availability
 
-All code, the frozen protocol (`config/protocol.toml`, `PROTOCOL.md`), the freeze record (`freeze/freeze.json`, `freeze/thresholds.json`), the 32 sealed scenario files with `MANIFEST.sha256`, `scores.json`, `REPORT.md`, the figures and the post-hoc scripts are in the repository https://github.com/jaybhaduri/Timesfm-Solar-Storm-Test (commits: freeze `7d82938`, sealed outputs `06a483f`, deviations note `5130bd4`). Code is Apache-2.0. TimesFM 3.0 weights are not redistributed and remain under Google's `timesfm-non-commercial-license-v1.0`; TimesFM 2.5 is Apache-2.0. The OMNI2 CSV snapshot (13 MB) is not committed; its SHA-256 (`477a4730dd6a301f1728b2a5cfb54a993313911364c517f7458a2e966819a96c`) is. It can be rebuilt with `python -m storm snapshot` from the public NASA SPDF files, although later revisions of recent values may change the hash. [Author to confirm before submission: the repository is private at the time of writing; make it public and archive a tagged release with a DOI (for example on Zenodo) at submission.]
+All code, the frozen protocol (`config/protocol.toml`, `PROTOCOL.md`), the freeze record (`freeze/freeze.json`, `freeze/thresholds.json`), the 32 sealed scenario files with `MANIFEST.sha256`, `scores.json`, `REPORT.md`, the figures and the post-hoc scripts are in the repository https://github.com/jaybhaduri/Timesfm-Solar-Storm-Test (commits: freeze `7d82938`, sealed outputs `06a483f`, deviations note `5130bd4`, manuscript and post-hoc scripts `a78e830`). Code is Apache-2.0. TimesFM 3.0 weights are not redistributed and remain under Google's `timesfm-non-commercial-license-v1.0`; TimesFM 2.5 is Apache-2.0. The OMNI2 CSV snapshot (13 MB) is not committed; its SHA-256 (`477a4730dd6a301f1728b2a5cfb54a993313911364c517f7458a2e966819a96c`) is. It can be rebuilt with `python -m storm snapshot` from the public NASA SPDF files, although later revisions of recent values may change the hash. The repository is public.
 
 ## Declarations
 
-**AI assistance.** The analysis pipeline, scripts and drafts of this manuscript were produced with Claude Code (Anthropic). The author reviewed the design, the results and the text. [Author to confirm wording against the target journal's AI policy.]
+**AI assistance.** The analysis pipeline, scripts and drafts of this manuscript were produced with Claude Code (Anthropic). The author reviewed the design, the results and the text.
 
-**Competing interests.** The author is affiliated with CapaCloud Corp (Defense.Codes), which provided the compute. [Author to confirm: funding, other interests, and that no relationship with the model vendors exists.]
+**Competing interests.** The author is affiliated with CapaCloud Corp (Defense.Codes), which provided the compute. The author declares no other funding and no other competing interests.
 
-**Acknowledgements.** Hourly Dst is from the World Data Center for Geomagnetism, Kyoto, as distributed in NASA/GSFC SPDF OMNI2. The study design draws on the "A Thousand Gannons" working paper and its outline from the PHINN collaboration. [Author to confirm acknowledgement of collaborators.]
+**Acknowledgements.** Hourly Dst is from the World Data Center for Geomagnetism, Kyoto, as distributed in NASA/GSFC SPDF OMNI2. The study design draws on the "A Thousand Gannons" working paper and its outline from the PHINN collaboration.
 
 ## References
 
