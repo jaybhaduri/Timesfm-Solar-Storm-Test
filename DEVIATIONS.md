@@ -20,4 +20,7 @@
 
 ## After the freeze
 
-_None. Any entry here must give the date, what changed, why, and which results it affects._
+No method, threshold, criterion, config or code change was made after the freeze. One operational event, recorded for transparency:
+
+- **2026-12-17, GPU server lost and re-provisioned.** A first run on the original server was interrupted when the server became unreachable and its disk was wiped. That run was incomplete, its partial outputs were lost with the server, and none of it was scored or used. The design commit `48f6669` (made before any freeze) survived locally. On a new server (same GPU model, new virtual environment, same model revisions and weights hashes) the design was re-frozen at 2026-12-17T07:43:51Z, before any forecast existed, and the whole run was generated once from that freeze. The re-freeze gave the same code hash (`73a98fe0...51eb`) and the same thresholds as the lost first freeze. The first freeze commit (`78156b3`) no longer exists; this is the only freeze record in the repo. Library versions on the new server may differ from the first one (torch 2.15.0+cu132, numpy 2.5.5, pandas 3.1.2, scipy 1.18.1).
+- Scores were re-computed independently on the laptop from the sealed outputs; `scores.json` matched the server's, apart from line endings.
