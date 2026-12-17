@@ -1,0 +1,328 @@
+\documentclass[10pt]{article}
+\usepackage{tmlr}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\title{Forecasting a Gannon: Does a Time-Series Foundation Model Know a Superstorm When It Sees One?}
+\author{\name Anonymous \email anonymous@anonymous.org \\ \addr Anonymous}
+\def\month{MM}
+\def\year{YYYY}
+\def\openreview{\url{https://openreview.net/forum?id=XXXX}}
+\begin{document}
+\maketitle
+\begin{abstract}
+Time-series foundation models are now used zero-shot on many kinds of data, but it is unclear whether their forecast scenarios are useful for rare, extreme geophysical events. We test Google's TimesFM 3.0, with TimesFM 2.5 as a secondary arm, on hourly Dst, the ring-current index used to define geomagnetic storms. Given only the first 13 hours after the onset of a severe storm and 512 hours of context, each model generated 1,000 scenario paths for the following 168 hours (the recovery phase), using one-step ancestral sampling from the models' decile forecasts. We compared them with two simple baselines, a mean-reverting jump-diffusion and a historical-analog bootstrap. Scenarios were scored with a 0-dimensional persistence fingerprint (P1), coverage of the observed series by the 5--95\% band (P2) and a comparison against both baselines (P3). The primary event was the May 2024 ``Gannon'' storm; three further storms tested robustness (S3), and two storms from 2025--2026, a sensitivity analysis and the 2.5 arm are reported separately. The protocol, thresholds and code were hashed before any forecast was generated, and 32 sealed outputs were verified against a manifest. The pre-specified verdict for TimesFM 3.0 is \textbf{FAIL}. On the primary event P1 (27.1\%) and P2 (100\%) were met, but P3 was not: the analog bootstrap matched the storm shape slightly more often (30.8\%). The robustness criterion S3 was met on one of three events. A post-hoc diagnostic shows why P2 is easy to pass: on the primary event the TimesFM 3.0 band is on average about five times wider than the observed range and reaches about $-$2,000 nT, far below any recorded value. The median path tracks the storm; the tails are not physically admissible. The study was not pre-registered and most events are probably in the models' training data, so the result is a first, reproducible benchmark and not a general claim.
+\end{abstract}
+\textbf{Keywords:} geomagnetic storms; Dst index; time-series foundation models; TimesFM; probabilistic forecasting; scenario generation; persistent homology; reproducibility
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig1_workflow.png}
+\caption{Study workflow. Each step produces a hashed artefact; the protocol, thresholds and criteria are fixed before any forecast exists.}
+\end{figure}
+\section{Introduction}
+Severe geomagnetic storms degrade satellite operations. Enhanced thermospheric drag changes orbits within hours, sensing and correlation of tracks can fail, and satellite catalogues lose custody of objects (Hapgood, 2009; Burke, 2018; Boteler, 2019). The February 2022 storm, only moderate in Dst terms (minimum about $-$66 nT), caused the loss of 38 of 49 newly launched Starlink satellites (Fang et al., 2022; Gopalswamy et al., 2023). The May 2024 storm (``Gannon'') reached G5 and was the first severe storm of the commercial mega-constellation era (Hayakawa et al., 2025; Parker and Linares, 2024).
+
+The observed record of such storms is short. Planning for them therefore needs scenario ensembles: many physically plausible storm time series, not a single forecast. A recent research programme proposes to generate such ensembles with a physics-gated, topology-aware generative model and to turn them into distributions of catalogue-custody outcomes (the ``A Thousand Gannons'' working paper and its companion outline; Yusuf, Takahashi and Bhaduri, 2026a). Any such generator should be compared with an off-the-shelf alternative that requires no training: a pretrained time-series foundation model.
+
+TimesFM is a decoder-only foundation model for forecasting (Das et al., 2024). It returns a point forecast and quantiles, not sample paths. We ask a narrow question about it. \textbf{Given the first 12 hours after the onset of a severe storm, do scenario sets drawn from TimesFM cover how Dst unfolds over the next seven days, better than two standard baselines?} We do not test the generative model of the programme above, and we do not test any catalogue effect: those need Space-Track element-set histories, which are licensed and not redistributable, so this study covers the storm side only.
+
+We make four contributions. (i) A frozen, hash-sealed protocol and a fully scripted pipeline for scoring scenario sets on storm time series. (ii) A pre-specified test of TimesFM 3.0 and 2.5 on seven storms from 1989 to 2026, with two baselines. (iii) A transparent report of every metric, pass or fail, including a negative verdict. (iv) A post-hoc diagnostic showing that a band-coverage criterion can be passed by bands that are physically implausibly wide, which is relevant to anyone using such criteria to evaluate foundation-model scenarios.
+
+\section{Background and related work}
+\textbf{The Dst index.} Dst is an hourly measure of the ring current, computed from low-latitude magnetometers (Sugiura, 1964; World Data Center for Geomagnetism, Kyoto). Storms are conventionally graded by their minimum Dst; values below $-$100 nT define intense storms (Gonzalez et al., 1994). The largest value in the hourly record is about $-$589 nT (March 1989). Dst has a fast main phase (hours) and a slower recovery (days), and its recovery is not a simple exponential: ring-current decay depends on the injection history (Burton et al., 1975; O'Brien and McPherron, 2000).
+
+\textbf{Foundation models for time series.} Pretrained models such as TimesFM (Das et al., 2024), Chronos (Ansari et al., 2024) and Moirai (Woo et al., 2024) forecast new series without task-specific training. Their training corpora are broad and, for the Google models used here, the training cutoff is not published. Evaluations on public geophysical series therefore carry a contamination risk that we address in Section 3.4.
+
+\textbf{Topological summaries of shape.} Persistent homology summarises the peaks and troughs of a series in a persistence diagram (Edelsbrunner et al., 2002), and the diagrams are stable under small perturbations of the series (Cohen-Steiner et al., 2007). The programme described in the introduction uses such fingerprints to describe storm ``shape''. We use a 0-dimensional version as a criterion that is sensitive to the shape of the recovery and not only to the level of the series.
+
+\textbf{Pre-registration and scoring.} Pre-registration separates confirmatory from exploratory analyses (Nosek et al., 2018). This study was not pre-registered with an external registry; we compensate in part with local hashing and sealed outputs (Section 3.6) and we say plainly where the design could have been influenced by what the author knew. Proper scoring rules for probabilistic forecasts exist (Gneiting and Raftery, 2007); the frozen criteria here are not proper scoring rules, a limitation we return to in the Discussion.
+
+\section{Data and methods}
+\subsection{Dataset}
+The source documents describe a two-part study: a catalogue side (custody proxies built from Space-Track element sets) and a storm side (hourly Dst, with Kp and solar-wind drivers as companions). The storm series on which the storm-side fingerprint is built is hourly Dst. We therefore use hourly Dst as carried in the NASA SPDF OMNI2 low-resolution files (\texttt{omni2\_YYYY.dat}, word 41, ``DST Index, nT, from Kyoto''), 1963--2026 (King and Papitashvili, 2005). OMNI2 is public and needs no login. Values for recent years are provisional or real-time Kyoto values and may be revised. OMNI2 gives the May 2024 minimum as $-$406 nT; the Gannons paper quotes $-$412 nT, a different Kyoto release.
+
+The data were downloaded once on 2026-12-17 and parsed to a CSV whose SHA-256 is recorded (\texttt{477a4730\ldots{}19a96c}). The file has 388 missing hours (fill value 99999). None lies inside any window used, and no value was imputed or interpolated; the freeze step aborts if any hour a run needs is missing.
+
+\subsection{Events and windows}
+For each storm the onset is derived by a fixed rule, not typed in: the first hour of the contiguous run of Dst $\leq$ $-$50 nT that contains the hour of minimum Dst. A run has \textbf{13 conditioning hours} (onset to onset + 12 h), a \textbf{168-hour forecast window} immediately after, and \textbf{512 hours of context} before the end of conditioning. A 504-hour pre-onset window supplies a noise estimate and the fit period for one baseline.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Events. Min Dst is from OMNI2.}
+\begin{tabularx}{\linewidth}{lllX}
+\toprule
+\textbf{ID} & \textbf{Storm (UTC, minimum hour)} & \textbf{Min Dst (nT)} & \textbf{Role} \\
+\midrule
+E0 & 14 Mar 1989 01:00 & $-$589 & Calibration of the match threshold only; never forecast \\
+E1 & 20 Nov 2003 20:00 & $-$422 & Robustness (S3) \\
+E2 & 3 Feb 2022 10:00 & $-$66 & Robustness (S3) \\
+E3 & 11 Oct 2024 01:00 & $-$333 & Robustness (S3) \\
+\textbf{E4} & \textbf{11 May 2024 02:00} & \textbf{$-$406} & \textbf{Primary (``Gannon'')} \\
+E5 & 12 Nov 2025 04:00 & $-$217 & Post-release, outside the verdict \\
+E6 & 20 Jan 2026 16:00 & $-$236 & Post-release, outside the verdict \\
+E4 $\pm$6 h & E4 onset shifted by $-$6 h and +6 h &  & Sensitivity, outside the verdict \\
+\bottomrule
+\end{tabularx}
+\end{table}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig2_events.png}
+\caption{The six forecast events. Black: hourly Dst from OMNI2, from 48 h before onset to the end of the forecast window. Blue band: the 13 conditioning hours the models see. Grey: the 168 scored forecast hours. Red dot: storm minimum. Panels have different y-axes.}
+\end{figure}
+The events were chosen before generation: E1 and E2 are anchor events named in the source paper, E3 is the second-strongest storm of the 2024 mega-constellation era, and E5 and E6 are the two storms with minimum Dst $\leq$ $-$200 nT after the release of TimesFM 2.5. The author had looked at the list of Dst $\leq$ $-$100 nT storms in the snapshot (not at any forecast) when choosing, so the choice is \textbf{not blind}.
+
+\subsection{Models and scenario generation}
+We ran TimesFM 3.0 (\texttt{google/timesfm-3.0-pytorch}, code tag v3.0.0, tagged 2026-08-28) and TimesFM 2.5 (\texttt{google/timesfm-2.5-200m-pytorch}, released 2025-09-15), univariate, with identical inputs. The Dst series is signed, so positivity corrections were switched off (\texttt{make\_positive=false} for 3.0; \texttt{infer\_is\_positive=false} and \texttt{force\_flip\_invariance=false} for 2.5). Context was 512 hours. The GPU batch size (\texttt{per\_core\_batch\_size}) was 64 for both models; 256 ran out of memory on the 8 GB card. Model revisions and weight hashes are recorded in the freeze file.
+
+TimesFM returns deciles, not paths. We draw paths by \textbf{one-step ancestral sampling}: forecast the next hour's deciles from the current context, draw u $\sim$ U(0,1), invert the piecewise-linear quantile function (end segments extrapolated linearly), append the draw to that path's context, and repeat for 168 hours. We generate 1,000 paths per run and apply no clipping, because Dst is signed. Seeds derive from a base seed and a hash of the run and model. This sampler is a design choice, not TimesFM's native multi-step forecast, and it matters for the results (Section 6).
+
+\subsection{Baselines and sample status}
+\begin{enumerate}\itemsep=1pt
+\item \textbf{Mean-reverting jump-diffusion} on Dst in nT: Ornstein--Uhlenbeck drift, Gaussian diffusion and compound-Poisson Gaussian jumps (jumps are residuals beyond 4 $\times$ 1.4826 $\times$ MAD), fitted to the last 504 hours and started at the last conditioning value.
+\item \textbf{Historical-analog block bootstrap}, using 1963--1999 only: take the 200 start hours whose Dst level and 12-hour change are closest to the current ones (scaled by 20 nT), draw 1,000 of them with replacement, and return the following 168 hours of each, shifted by the level offset.
+\end{enumerate}
+\textbf{Sample status.} Neither Google model publishes a training cutoff. Every event except E5 and E6 predates both models and is probably in-sample for both, because the Dst record is public and widely mirrored. E5 and E6 postdate TimesFM 2.5's release and are out-of-sample for it, but predate TimesFM 3.0's tag and are possibly in-sample for it. A PASS on E4 would therefore not have shown generalisation to unseen storms.
+
+\subsection{Scoring}
+\textbf{Fingerprint.} For each 168-hour window we take a 6-hour trailing mean, keep absolute nT (not normalised, so severity stays in the fingerprint), and compute 0-dimensional persistence diagrams of the sublevel (troughs) and superlevel (peaks) filtrations, dropping features with persistence below 15 nT. The distance between two series is the 1-Wasserstein distance (L$\infty$ ground metric) summed over the two diagrams.
+
+\textbf{Match threshold.} From the calibration event only (E0, no model), $\rho$ = 0.5 $\times$ d(E0 storm window, E0 pre-event window) / range(E0 storm window) = 0.5 $\times$ 841.1 / 436.8 = 0.963. For a run, $\tau$\_relative = $\rho$ $\times$ range(observed window), and the threshold is $\tau$ = max($\tau$\_relative, noise floor), where the noise floor is the 90th percentile of the distance between the observed window and 500 replicates (its trend plus residuals resampled from the run's own 504 pre-event hours). In every run $\tau$\_relative exceeded the noise floor, so the threshold is set by the relative scale. A path ``matches'' if its distance to the observed window is at most $\tau$; the threshold is generous and was not tuned.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\caption{Frozen match thresholds $\tau$ (nT).}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lllllllll}
+\toprule
+\textbf{Run} & \textbf{E1} & \textbf{E2} & \textbf{E3} & \textbf{E4} & \textbf{E5} & \textbf{E6} & \textbf{E4 $-$6 h} & \textbf{E4 +6 h} \\
+\midrule
+$\tau$ (nT) & 310.6 & 69.6 & 271.2 & 324.8 & 198.0 & 186.4 & 334.1 & 244.7 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+\textbf{Criteria (fixed at the freeze).}
+
+\begin{itemize}\itemsep=1pt
+\item \textbf{P1 (primary).} At least 20\% of the 1,000 TimesFM 3.0 paths match, on E4.
+\item \textbf{P2 (primary).} At least 80\% of the 168 observed hours fall inside TimesFM 3.0's 5th--95th percentile band, on E4.
+\item \textbf{P3 (primary).} TimesFM 3.0 is strictly higher than both baselines on both P1 and P2, on E4.
+\item \textbf{S1 (secondary).} The observed half-recovery hour lies inside the 10--90\% range of the TimesFM 3.0 paths.
+\item \textbf{S3 (secondary).} P1--P3 all met on at least 2 of E1, E2, E3.
+\item \textbf{S5 (reported only).} The observed window minimum lies inside the 10--90\% range of path minima.
+\end{itemize}
+\textbf{Verdict (TimesFM 3.0).} PASS if P1, P2 and P3 are met on E4 and S3 is met; PARTIAL if exactly one of those two conditions holds; FAIL otherwise. E5, E6, the sensitivity runs and the whole TimesFM 2.5 arm are reported but do not affect the verdict.
+
+\subsection{Integrity controls}
+The order of operations was: snapshot, \textbf{freeze} (derive onsets, calibrate thresholds, and hash the data, the method files and the model weights into \texttt{freeze/freeze.json}), \textbf{generate}, \textbf{score}. The code refuses to generate or score if any method file, the snapshot or the model weights differ from the freeze. Every scenario file is hashed into \texttt{outputs/MANIFEST.sha256} as it is written, files are never regenerated, and scoring refuses to run if any file changed. The scoring script is frozen, so anyone can re-run it. The freeze is local: it was not deposited with an external registry, so the hashes show that nothing changed after the freeze but cannot show that the design preceded the author's knowledge of the data. In particular the author knew the general shape of the May 2024 storm when choosing the design.
+
+\subsection{Computing environment}
+All forecasts were generated on one NVIDIA GeForce RTX 4060 Laptop GPU (8 GB), Python 3.12.3, PyTorch 2.15.0+cu132, timesfm 3.0.0, NumPy 2.5.5, pandas 3.1.2 and SciPy 1.18.1. Generation ran from 07:43:51 to 11:14:24 UTC on 2026-12-17 (3 h 30 min): about 20 minutes per event for TimesFM 3.0 and about 6 minutes for TimesFM 2.5; the baselines took a fraction of a second.
+
+\section{Results}
+\subsection{The pre-specified verdict is FAIL}
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Primary event E4 (May 2024), all models, all primary criteria. Median absolute error is between the median path and the observed series.}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{llllll}
+\toprule
+\textbf{Model} & \textbf{P1 shape share} & \textbf{P2 hours in band} & \textbf{Median abs. error (nT)} & \textbf{S1 half-recovery range (h)} & \textbf{S5 path-minimum range (nT)} \\
+\midrule
+\textbf{TimesFM 3.0} & \textbf{27.1\%} & \textbf{100.0\%} & \textbf{72.9} & 11--169 & $-$1472 to $-$371 \\
+TimesFM 2.5 & 3.4\% & 99.4\% & 223.9 & 12--169 & $-$1106 to $-$390 \\
+Jump-diffusion & 0.6\% & 0.0\% & 361.9 & 169--169 & $-$720 to $-$410 \\
+Analog bootstrap & 30.8\% & 9.5\% & 118.7 & 21--169 & $-$441 to $-$347 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+On E4 ($\tau$ = 324.8 nT), P1 was met (27.1\% $\geq$ 20\%) and P2 was met (100\% $\geq$ 80\%). \textbf{P3 was not met:} the analog bootstrap had a higher P1 (30.8\% vs 27.1\%), although TimesFM 3.0 was far ahead on P2 (100\% vs 9.5\%). S1 was met (the observed half-recovery hour, 16, is inside the TimesFM 3.0 range). S5 was not met: the observed window minimum ($-$364 nT) is slightly shallower than the 90th percentile of the TimesFM 3.0 path minima ($-$371 nT), so almost all paths dip deeper than what happened.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig3_verdict_logic.png}
+\caption{The verdict logic. Primary event E4 fails P3 by a narrow margin on P1, and S3 is met on only one of three robustness events; both conditions fail, so the pre-specified verdict is FAIL.}
+\end{figure}
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Robustness events (S3), TimesFM 3.0.}
+\begin{tabular}{lllll}
+\toprule
+\textbf{Event} & \textbf{P1} & \textbf{P2} & \textbf{P3} & \textbf{All met} \\
+\midrule
+E1 Nov 2003 & 87.0\% & 100.0\% & met & \textbf{met} \\
+E2 Feb 2022 & 2.5\% & 75.6\% & not met & not met \\
+E3 Oct 2024 & 48.4\% & 100.0\% & not met & not met \\
+\bottomrule
+\end{tabular}
+\end{table}
+S3 requires at least 2 of 3 and was met on 1. Under the frozen verdict rule neither condition (E4 primary criteria; S3) holds, so the verdict is \textbf{FAIL}.
+
+\subsection{The full picture: every run, every model}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig4_E4_fans.png}
+\caption{E4 (May 2024) scenario fans. Top row: full range of the 5--95\% band. Bottom row: zoom on the observed range. Black: observed Dst. Coloured line: median path. Shaded: 5th--95th percentile band. The TimesFM 3.0 median follows the storm, but its band falls to about $-$2,000 nT.}
+\end{figure}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig5_P1_P2_by_run.png}
+\caption{P1 (left) and P2 (right) for every run and model. Dashed lines are the primary-criterion thresholds, which apply to TimesFM 3.0 on E4 only; they are shown for orientation on other runs. The full table is in Appendix A.}
+\end{figure}
+Several patterns hold across runs (Appendix A, Figure 5). TimesFM 3.0 has a higher P1 than TimesFM 2.5 on every run (only narrowly on E2, 2.5\% vs 2.0\%). On the severe storms E1, E3, E4 and E5 it reaches P1 of 27--87\%, against a median absolute error of 12--77 nT. It does worst on E2 ($-$66 nT, the moderate storm) and E6 (P1 6.1\%). The analog bootstrap, which uses the historical record up to 1999, is a strong baseline for shape: it beats TimesFM 3.0 on P1 on E3 (81.9\% vs 48.4\%), E4 (30.8\% vs 27.1\%) and, marginally, E5 (48.7\% vs 47.0\%); TimesFM 3.0 is ahead on E1 (87.0\% vs 85.4\%). The jump-diffusion baseline fails on every severe storm because it mean-reverts from the last conditioning value and cannot reproduce a recovery that starts from $-$400 nT.
+
+\textbf{Out-of-verdict runs.} On the two post-release storms TimesFM 3.0 has P1 of 47.0\% (E5, met) and 6.1\% (E6, not met), and beats both baselines on P1 and P2 on E6 but not on E5. TimesFM 2.5, which has not seen E5 or E6 in training, has P1 of 23.7\% and 0.4\% respectively. Two storms are too few to say anything decisive about generalisation. When the E4 onset is shifted by $-$6 h and +6 h, TimesFM 3.0 meets P1 and P2 (24.9\% and 26.8\% shape share, 100\% band coverage) \textbf{and beats both baselines}, so P3 would have been met on both. \textbf{The P3 outcome therefore depends on the onset convention.} The frozen rule was not changed and the verdict stands.
+
+\textbf{Uncertainty.} The shape shares are estimated from 1,000 paths, so their Monte Carlo standard error is about 1.4 percentage points at 27\% and 1.5 at 31\%. The 3.7-point P1 gap on E4 that decided P3 is about 1.8 standard errors of the difference. This captures sampling noise in the paths only. It does not capture event-to-event variability: the primary result rests on a single storm.
+
+\section{Post-hoc diagnostic: how wide are the bands?}
+\textit{This section was not part of the frozen protocol. It was written after the results were seen, reads only the sealed outputs and the snapshot, and does not affect the verdict. Code: \texttt{analysis/posthoc\_band\_width.py}.}
+
+P2 (share of observed hours inside the 5--95\% band) rewards wide bands: a band that covers everything scores 100\%. Figure 4 suggests that TimesFM 3.0's E4 band is very wide, so we computed, for each run and model, the mean 5--95\% band width divided by the range of the observed window (Figure 6, Table 5).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig6_band_width.png}
+\caption{Post-hoc: mean 5--95\% band width as a multiple of the observed window range (log scale). The dashed line is a band exactly as wide as the real window's range. TimesFM 3.0 is about 5$\times$ wide on E4 and about 9.5$\times$ wide on the $-$6 h shifted run.}
+\end{figure}
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Mean 5--95\% band width divided by observed window range ($\times$).}
+\begin{tabular}{lllll}
+\toprule
+\textbf{Run} & \textbf{TimesFM 3.0} & \textbf{TimesFM 2.5} & \textbf{Jump-diffusion} & \textbf{Analog bootstrap} \\
+\midrule
+E1 & 1.17 & 1.72 & 0.71 & 0.54 \\
+E2 & 0.58 & 0.88 & 0.58 & 0.85 \\
+E3 & 1.37 & 3.33 & 0.94 & 0.50 \\
+\textbf{E4} & \textbf{4.99} & 1.99 & 0.93 & 0.44 \\
+E5 & 1.60 & 1.01 & 0.76 & 0.50 \\
+E6 & 0.99 & 1.14 & 0.42 & 0.40 \\
+E4 $-$6 h & 9.51 & 1.46 & 0.80 & 0.48 \\
+E4 +6 h & 2.14 & 1.91 & 1.22 & 0.41 \\
+\bottomrule
+\end{tabular}
+\end{table}
+On E4 the mean TimesFM 3.0 band is 1,710 nT wide against an observed range of 343 nT, and its 5th percentile reaches about $-$2,000 nT at the end of the window (Figure 4). The most negative hourly Dst in the record is about $-$589 nT, so these tails are not physically admissible. The TimesFM 3.0 \textbf{median}, however, is close to the observation (mean bias $-$72 nT, median absolute error 73 nT), and less biased than TimesFM 2.5 on E4 (bias $-$224 nT). The two baselines have narrow bands that are systematically too low: the observed series lies above the jump-diffusion band for 100\% of E4 hours and above the analog-bootstrap band for 90\%.
+
+In short, P2 = 100\% on E4 is not evidence of sharp forecasts. It reflects a band wide enough to contain any plausible outcome, and several implausible ones.
+
+\section{Discussion}
+\textbf{What the result does and does not say.} Under the frozen rules, zero-shot TimesFM 3.0 does not clear the bar: it matches the storm shape on E4 (P1 27.1\%) and covers the observed series (P2 100\%), but a simple historical-analog bootstrap matches the shape slightly better, and the model fails on two of the three robustness events. Because the criteria were fixed in advance, this is a negative result in the sense the protocol defines, and we report it as one. We do not claim that TimesFM is ``bad'' at storms. The median forecasts are usable summaries of recovery on the severe events, and the P3 outcome flips under a $\pm$6 h change in the onset convention.
+
+\textbf{Why wide tails?} The following explanations are hypotheses we did not test. (i) The sampler compounds one-step uncertainty: each hour draws from a distribution that is wide for a signed, heavy-tailed series, and the draw feeds back into the context, so variance can accumulate over 168 steps. (ii) The sampler extrapolates linearly beyond the outermost deciles, which can place paths at unphysical values when the lower tail is long. (iii) The model has no notion that Dst has a floor set by solar-wind forcing and ring-current physics. TimesFM 2.5 produced tighter bands than 3.0 on E4 (2.0$\times$ vs 5.0$\times$) but a worse median (bias $-$224 nT), so band width and median quality do not move together. Testing these hypotheses (for example with native multi-step quantile forecasts, a tail truncation at the historical minimum, or temporally correlated sampling) is a natural follow-up.
+
+\textbf{Implications for scenario generation.} If a foundation model is used as a source of storm scenarios, raw ancestral samples will include physically impossible tails unless gated. This is consistent with the motivation for physics-gated generators in the programme that prompted this work, but this study does not test such a generator, and it does not show that a gated generator would do better.
+
+\textbf{Implications for evaluation.} Band-coverage criteria such as P2 should be paired with a width or sharpness measure; otherwise a model can pass by being uninformative. A proper scoring rule (for instance the continuous ranked probability score or an interval score; Gneiting and Raftery, 2007) would penalise width and reward calibration together. The shape-match criterion P1 is intentionally generous (threshold about 0.96 of the window range) and the 20\% pass line is a judgment call; both choices are visible, fixed and documented, but neither is validated against an independent standard.
+
+\section{Limitations}
+\begin{enumerate}\itemsep=1pt
+\item \textbf{One primary event.} The verdict rests mainly on E4. The three robustness events and the other runs are consistent with it but are few.
+\item \textbf{Not pre-registered and not blind.} The freeze is local; the author knew the general shape of the May 2024 storm and looked at the list of storms (not forecasts) before choosing events. The criteria, thresholds and pass lines were set by the author.
+\item \textbf{Probable training contamination.} Events E1--E4 are probably in both models' training data; training cutoffs are unpublished. A PASS would not have shown generalisation; the FAIL is not explained by unseen data.
+\item \textbf{Self-scoring.} The author ran and scored the study. The scoring script is frozen and the sealed outputs can be re-scored by anyone.
+\item \textbf{Provisional data.} Recent Dst values (2024--2026) are provisional or real-time and may be revised. OMNI2 gives $-$406 nT for May 2024; the source paper quotes $-$412 nT.
+\item \textbf{Sampler and baselines.} One-step ancestral sampling is not TimesFM's native multi-step forecast. The baselines are univariate and simple; no solar-wind-driven Dst model (Burton et al., 1975; O'Brien and McPherron, 2000) is included, because that would use exogenous inputs the foundation models do not get.
+\item \textbf{Storm side only.} No satellite-catalogue quantity is modelled or tested.
+\item \textbf{Infrastructure incident.} The first GPU server was lost mid-run and its disk was wiped; that partial run was never scored. The study was re-frozen on a new server before any forecast existed, with identical code hash and thresholds (Appendix B).
+\end{enumerate}
+\section{Conclusions}
+Zero-shot TimesFM 3.0 recovers the central shape of the recovery phase after severe geomagnetic storms reasonably well, but under a pre-specified rule it does not beat a simple historical-analog bootstrap on the primary event and is not robust across the three comparison storms, so the verdict is FAIL. Its scenario bands are wide enough to pass a coverage test by construction, with tails that reach values never observed. The practical lessons are to pair coverage with sharpness, to gate or truncate foundation-model scenarios with physical limits, and to report the full set of metrics, including the failures. All code, frozen hashes, sealed outputs and scores are available so that the result can be checked, re-scored and challenged.
+
+\section*{Data and code availability}
+All code, the frozen protocol (\texttt{config/protocol.toml}, \texttt{PROTOCOL.md}), the freeze record (\texttt{freeze/freeze.json}, \texttt{freeze/thresholds.json}), the 32 sealed scenario files with \texttt{MANIFEST.sha256}, \texttt{scores.json}, \texttt{REPORT.md}, the figures and the post-hoc scripts are provided in the anonymised supplementary ZIP. The repository will be linked after the review. Code is Apache-2.0. TimesFM 3.0 weights are not redistributed and remain under Google's \texttt{timesfm-non-commercial-license-v1.0}; TimesFM 2.5 is Apache-2.0. The OMNI2 CSV snapshot (13 MB) is not included; its SHA-256 (\texttt{477a4730dd6a301f1728b2a5cfb54a993313911364c517f7458a2e966819a96c}) is. It can be rebuilt with \texttt{python -m storm snapshot} from the public NASA SPDF files, although later revisions of recent values may change the hash.
+\section*{References}
+\begin{list}{}{\setlength{\leftmargin}{1.5em}\setlength{\itemindent}{-1.5em}\setlength{\itemsep}{2pt}\footnotesize}
+\item Ansari, A. F. et al. (2024). Chronos: Learning the language of time series. \textit{Transactions on Machine Learning Research}.
+\item Boteler, D. H. (2019). A twenty-first century view of the March 1989 magnetic storm. \textit{Space Weather}, 17, 1427--1441.
+\item Burke, W. J. (2018). Thermospheric dynamics during the March 1989 magnetic storm. \textit{Sun and Geosphere}, 13(2), 163--168.
+\item Burton, R. K., McPherron, R. L. and Russell, C. T. (1975). An empirical relationship between interplanetary conditions and Dst. \textit{Journal of Geophysical Research}, 80(31), 4204--4214.
+\item Cohen-Steiner, D., Edelsbrunner, H. and Harer, J. (2007). Stability of persistence diagrams. \textit{Discrete and Computational Geometry}, 37(1), 103--120.
+\item Das, A., Kong, W., Sen, R. and Zhou, Y. (2024). A decoder-only foundation model for time-series forecasting. \textit{Proceedings of the 41st International Conference on Machine Learning} (PMLR 235).
+\item Edelsbrunner, H., Letscher, D. and Zomorodian, A. (2002). Topological persistence and simplification. \textit{Discrete and Computational Geometry}, 28, 511--533.
+\item Fang, T.-W. et al. (2022). Space weather environment during the SpaceX Starlink satellite loss in February 2022. \textit{Space Weather}, 20, e2022SW003193.
+\item Gneiting, T. and Raftery, A. E. (2007). Strictly proper scoring rules, prediction, and estimation. \textit{Journal of the American Statistical Association}, 102, 359--378.
+\item Gonzalez, W. D. et al. (1994). What is a geomagnetic storm? \textit{Journal of Geophysical Research}, 99(A4), 5771--5792.
+\item Gopalswamy, N., Xie, H., Yashiro, S. and Akiyama, S. (2023). The solar cause of the 2022 February 3 geomagnetic storm that led to the demise of the Starlink satellites. arXiv:2303.02330.
+\item Hapgood, M. (2009). Scientific understanding and the risk from extreme space weather. arXiv:0908.4349.
+\item Hayakawa, H. et al. (2025). The solar and geomagnetic storms in May 2024: a flash data report. \textit{The Astrophysical Journal}, 979, 49.
+\item King, J. H. and Papitashvili, N. E. (2005). Solar wind spatial scales in and comparisons of hourly Wind and ACE plasma and magnetic field data. \textit{Journal of Geophysical Research}, 110, A02104.
+\item Nosek, B. A., Ebersole, C. R., DeHaven, A. C. and Mellor, D. T. (2018). The preregistration revolution. \textit{Proceedings of the National Academy of Sciences}, 115(11), 2600--2606.
+\item O'Brien, T. P. and McPherron, R. L. (2000). An empirical phase space analysis of ring current dynamics: solar wind control of injection and decay. \textit{Journal of Geophysical Research}, 105(A4), 7707--7719.
+\item Parker, W. E. and Linares, R. (2024). Satellite drag analysis during the May 2024 Gannon geomagnetic storm. \textit{Journal of Spacecraft and Rockets}. arXiv:2406.08617.
+\item Sugiura, M. (1964). Hourly values of equatorial Dst for the IGY. \textit{Annals of the International Geophysical Year}, 35, 9--45.
+\item Woo, G. et al. (2024). Unified training of universal time series forecasting transformers. \textit{Proceedings of the 41st International Conference on Machine Learning} (PMLR 235).
+\item World Data Center for Geomagnetism, Kyoto. Dst index. \url{https://wdc.kugi.kyoto-u.ac.jp/dstdir/}
+\item Yusuf, E., Takahashi, R. and Bhaduri, J. (2026a). PHINN: Persistent Homology Inspired Neural Network for rare-event time series generation. arXiv:2606.15452.
+\item \textit{A Thousand Gannons: Physics-Gated Topological Synthesis of Severe Geomagnetic Storms and Their Consequences for Satellite Catalogue Custody} and \textit{Outline: Catalogue and Custody Effects of a Major Space Weather Event} (working documents, PHINN collaboration, 2026; unpublished).
+\end{list}
+\appendix
+\section{All runs, all models (reported exactly as scored)}
+P1 = share of 1,000 paths with fingerprint distance $\leq$ $\tau$; P2 = share of the 168 observed hours inside the 5--95\% band; error = median absolute error of the median path (nT). ``Beats both'' = strictly higher than both baselines on P1 and P2 (shown for the two TimesFM arms only).
+
+\begin{table}[t]
+\centering
+\scriptsize
+\caption{All runs, all models, as scored.}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lllllllll}
+\toprule
+\textbf{Run} & \textbf{Model} & \textbf{$\tau$ (nT)} & \textbf{P1} & \textbf{P2} & \textbf{Error (nT)} & \textbf{P1 met} & \textbf{P2 met} & \textbf{Beats both} \\
+\midrule
+E1 & TimesFM 3.0 & 310.6 & 87.0\% & 100.0\% & 19.8 & met & met & met \\
+E1 & TimesFM 2.5 & 310.6 & 58.1\% & 100.0\% & 24.8 & met & met & not met \\
+E1 & Jump-diffusion & 310.6 & 80.2\% & 76.2\% & 65.3 &  &  &  \\
+E1 & Analog bootstrap & 310.6 & 85.4\% & 82.7\% & 50.4 &  &  &  \\
+E2 & TimesFM 3.0 & 69.6 & 2.5\% & 75.6\% & 15.2 & not met & not met & not met \\
+E2 & TimesFM 2.5 & 69.6 & 2.0\% & 92.3\% & 14.2 & not met & met & not met \\
+E2 & Jump-diffusion & 69.6 & 5.8\% & 71.4\% & 16.8 &  &  &  \\
+E2 & Analog bootstrap & 69.6 & 2.0\% & 92.3\% & 12.6 &  &  &  \\
+E3 & TimesFM 3.0 & 271.2 & 48.4\% & 100.0\% & 76.7 & met & met & not met \\
+E3 & TimesFM 2.5 & 271.2 & 6.9\% & 100.0\% & 92.2 & not met & met & not met \\
+E3 & Jump-diffusion & 271.2 & 0.0\% & 1.8\% & 312.0 &  &  &  \\
+E3 & Analog bootstrap & 271.2 & 81.9\% & 82.7\% & 60.8 &  &  &  \\
+E4 & TimesFM 3.0 & 324.8 & 27.1\% & 100.0\% & 72.9 & met & met & not met \\
+E4 & TimesFM 2.5 & 324.8 & 3.4\% & 99.4\% & 223.9 & not met & met & not met \\
+E4 & Jump-diffusion & 324.8 & 0.6\% & 0.0\% & 361.9 &  &  &  \\
+E4 & Analog bootstrap & 324.8 & 30.8\% & 9.5\% & 118.7 &  &  &  \\
+E5 & TimesFM 3.0 & 198.0 & 47.0\% & 100.0\% & 12.4 & met & met & not met \\
+E5 & TimesFM 2.5 & 198.0 & 23.7\% & 100.0\% & 16.7 & met & met & not met \\
+E5 & Jump-diffusion & 198.0 & 15.8\% & 10.7\% & 77.9 &  &  &  \\
+E5 & Analog bootstrap & 198.0 & 48.7\% & 58.9\% & 33.9 &  &  &  \\
+E6 & TimesFM 3.0 & 186.4 & 6.1\% & 92.3\% & 17.8 & not met & met & met \\
+E6 & TimesFM 2.5 & 186.4 & 0.4\% & 95.8\% & 41.7 & not met & met & not met \\
+E6 & Jump-diffusion & 186.4 & 1.2\% & 81.5\% & 36.6 &  &  &  \\
+E6 & Analog bootstrap & 186.4 & 4.1\% & 83.3\% & 21.0 &  &  &  \\
+E4 $-$6 h & TimesFM 3.0 & 334.1 & 24.9\% & 100.0\% & 41.5 & met & met & met \\
+E4 $-$6 h & TimesFM 2.5 & 334.1 & 20.6\% & 100.0\% & 81.0 & met & met & not met \\
+E4 $-$6 h & Jump-diffusion & 334.1 & 0.6\% & 1.8\% & 328.9 &  &  &  \\
+E4 $-$6 h & Analog bootstrap & 334.1 & 21.5\% & 29.8\% & 128.4 &  &  &  \\
+E4 +6 h & TimesFM 3.0 & 244.7 & 26.8\% & 100.0\% & 57.7 & met & met & met \\
+E4 +6 h & TimesFM 2.5 & 244.7 & 0.3\% & 36.3\% & 215.7 & not met & not met & not met \\
+E4 +6 h & Jump-diffusion & 244.7 & 1.8\% & 1.2\% & 267.6 &  &  &  \\
+E4 +6 h & Analog bootstrap & 244.7 & 7.2\% & 2.4\% & 108.2 &  &  &  \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+\section{Reproducibility and deviations}
+\textbf{Re-running the scoring.} From a clone of the repository with the OMNI2 snapshot in \texttt{data/snapshot/}: \texttt{python -m storm score} verifies \texttt{outputs/MANIFEST.sha256} and recomputes \texttt{scores.json} and \texttt{REPORT.md} from the sealed files. The post-hoc diagnostic is \texttt{python analysis/posthoc\_band\_width.py}; the figures are rebuilt by \texttt{python analysis/make\_figures.py}.
+
+\textbf{Frozen code hash.} \texttt{73a98fe02309e984015c63a1a59e9d528f0953a5a879952a4ddc027933bf51eb} (hash of \texttt{src}, \texttt{config}, \texttt{scripts} and \texttt{requirements.txt}). It was identical at both freezes and when re-checked on a separate machine after the run.
+
+\textbf{Model artefacts.} TimesFM 3.0: revision \texttt{297aa8f81ab7e152fa70c00de64e2da596d50572}, weights SHA-256 \texttt{a7592b0a\ldots{}f17da}. TimesFM 2.5: revision \texttt{1d952420fba87f3c6dee4f240de0f1a0fbc790e3}, weights SHA-256 \texttt{2f776efe\ldots{}ab6ce8}.
+
+\textbf{Deviations.} Thirteen design differences from the earlier shipping-corridor test that this design adapts (for example the replacement of a ratio-based bootstrap, which is meaningless for a signed index, by the level-offset analog bootstrap) are listed, with reasons, in \texttt{DEVIATIONS.md}; all were made before the freeze. After the freeze there was no change to method, thresholds, criteria, configuration or code. One operational event is recorded: the first GPU server became unreachable mid-run and its disk was wiped; that incomplete run was never scored. The design was re-frozen on a new server (2026-12-17T07:43:51Z, before any forecast existed) with the same code hash and thresholds, and the whole run was generated once from that freeze. The first freeze commit no longer exists, so the repository holds only the second freeze record, and library versions on the new server may differ from the first.
+
+\textbf{Verification.} The manifest was verified (32 of 32 files). The scores were recomputed independently on a second machine from the sealed outputs and matched the server's \texttt{scores.json} apart from line endings.
+
+\end{document}
