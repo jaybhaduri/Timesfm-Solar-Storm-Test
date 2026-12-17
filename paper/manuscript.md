@@ -204,6 +204,8 @@ All code, the frozen protocol (`config/protocol.toml`, `PROTOCOL.md`), the freez
 
 **Competing interests.** The author is affiliated with CapaCloud Corp (Capa.Cloud), which provided the compute. The author declares no other funding and no other competing interests.
 
+**AI Use.** The author used generative AI (Claude Code Sonnet 5.5) for fine-tuning the manuscript and as a coding assistant.
+
 ## References
 
 Ansari, A. F. et al. (2024). Chronos: Learning the language of time series. *Transactions on Machine Learning Research*.
