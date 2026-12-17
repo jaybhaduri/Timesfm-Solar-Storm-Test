@@ -1,0 +1,10 @@
+# Same pins as the earlier corridor study; TimesFM pinned to the v3.0.0 tag commit.
+numpy>=1.26,<3
+pandas>=2.2
+scipy>=1.13
+matplotlib>=3.8
+requests>=2.31
+huggingface_hub>=0.30
+safetensors>=0.5.3
+torch>=2.3
+timesfm[torch] @ git+https://github.com/google-research/timesfm@331c6d33cb1ac2611de3056d0ac7164aab6301eb

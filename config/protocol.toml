@@ -1,0 +1,169 @@
+# TimesFM Solar Storm Test — frozen protocol parameters.
+# Everything in this file (and src/, scripts/, requirements.txt) is hashed into
+# freeze/freeze.json before any forecast is generated. NOT PRE-REGISTERED: the freeze is
+# local; it was not deposited with any external registry.
+# After the freeze NOTHING here may change; a change is a deviation (DEVIATIONS.md).
+
+[study]
+title = "Frozen (not pre-registered) test of TimesFM 3.0 and 2.5 on hourly Dst through severe geomagnetic storms"
+short_name = "timesfm-solar-storm-test"
+pre_registered = false
+base_seed = 20261217
+
+[data]
+# NASA/GSFC SPDF OMNI2 hourly low-resolution data (yearly fixed-width files). Dst is the
+# WDC Kyoto Dst index as carried in OMNI2 (word 41); Kp*10 is word 39.
+source_url_template = "https://spdf.gsfc.nasa.gov/pub/data/omni/low_res_omni/omni2_{year}.dat"
+first_year = 1963
+last_year = 2026
+dst_fill = 99999
+kp_fill = 99
+# Missing hours stay missing (NaN). No imputation anywhere. A run whose required window
+# contains a missing hour aborts the freeze.
+
+[streams]
+primary = { column = "dst" }
+
+[model]
+name = "TimesFM 3.0 (PyTorch), univariate mode"
+hf_repo = "google/timesfm-3.0-pytorch"
+hf_revision = ""              # resolved to an immutable commit sha at freeze
+weights_file = "model.safetensors"
+code_tag = "v3.0.0"
+code_commit = "331c6d33cb1ac2611de3056d0ac7164aab6301eb"
+public_release_date = "2026-08-28"
+weights_license = "timesfm-non-commercial-license-v1.0"
+max_context = 512             # hours (~21 days); chosen for GPU time, see DEVIATIONS.md
+per_core_batch_size = 64      # 256 ran out of memory on the 8 GB RTX 4060 Laptop GPU
+use_symmetric_averaging = false
+make_positive = false         # Dst is signed; the corridor study's make_positive=true would be wrong
+sort_quantiles = true
+
+[model_secondary]
+enabled = true
+name = "TimesFM 2.5 (200M, PyTorch)"
+hf_repo = "google/timesfm-2.5-200m-pytorch"
+hf_revision = ""
+weights_file = "model.safetensors"
+public_release_date = "2025-09-15"
+max_context = 512
+max_horizon = 128
+per_core_batch_size = 64
+infer_is_positive = false     # signed series
+force_flip_invariance = false # Dst is asymmetric (deep negative excursions, shallow positive)
+
+[generation]
+n_paths = 1000
+horizon_hours = 168           # 7 days
+conditioning_hours = 12       # data through onset + 12 h (hours 0..12 inclusive)
+baseline_hours = 504          # 21 days before onset: noise pool and pre-event reference
+# Same sampler as the corridor study: one-step ancestral sampling from the decile forecast,
+# piecewise-linear quantile inversion (linear tail extrapolation), append, repeat.
+# Differences: no clipping at zero (Dst is signed).
+sampler = "ancestral_one_step_quantile_inversion"
+
+[events_rule]
+# Onset of each storm is derived mechanically from the data, not typed in:
+# onset = first hour of the contiguous run of Dst <= onset_threshold_nT that contains the
+# hour of minimum Dst (hour given per event, verified to be the minimum within +-48 h).
+onset_threshold_nT = -50.0
+min_check_half_window_hours = 48
+
+[baselines.jump_diffusion]
+# Mean-reverting (OU) jump-diffusion on Dst (nT), fitted to the last 504 h of context.
+fit_window_hours = 504
+jump_threshold_mad = 4.0
+start_level = "last_conditioning_value"
+
+[baselines.analog_bootstrap]
+# Historical-analog block bootstrap: 168-h blocks of Dst that followed past hours whose
+# level and 12-h change were closest to the current ones. History strictly 1963-1999.
+history_start = "1963-01-01"
+history_end = "1999-12-31"
+n_analogs = 200               # nearest analog start hours (level, 12-h change; scaled by 20 nT)
+feature_scale_nT = 20.0
+trend_hours = 12
+offset = "level"              # add (current level - analog level) to the whole block
+
+[topology]
+# Fingerprint = 0-dim sublevel + superlevel persistence diagrams of the 168-h window after a
+# 6-h trailing mean, in absolute nT (no normalisation: severity stays inside the fingerprint,
+# as in the Gannons paper Sect. 3.5). Features with persistence < eps (nT) are dropped.
+smooth_hours = 6
+persistence_eps_nT = 15.0
+distance = "wasserstein1_linf"
+# Threshold, calibrated on E0 only (no model run): the relative size
+#   rho = tau_fraction * d(E0 real window, E0 pre-event window) / range(E0 real window)
+# is the allowed distance as a fraction of the observed window's peak-to-trough range (nT).
+# tau_run = max(rho * range(run real window), noise_floor_run)
+tau_fraction = 0.5
+# Noise floor: q-th percentile of d(observed window, replicates), replicates = centred 7-h
+# trend of the observed window + hourly residuals resampled from the run's own pre-event
+# 504 h.
+noise_floor_replicates = 500
+noise_floor_quantile = 0.90
+
+[criteria]
+P1_min_share = 0.20           # share of 1,000 paths with d <= tau, on E4
+P2_band = [0.05, 0.95]
+P2_min_share_hours = 0.80     # share of the 168 real hours inside the band, on E4
+P3 = "TimesFM 3.0 P1 and P2 strictly higher than both baselines on E4"
+S1_band = [0.10, 0.90]
+S1_rule = "half_recovery_hour"  # first hour after the window minimum at which Dst >= min/2 (169 = never)
+S5_band = [0.10, 0.90]          # observed window-minimum Dst inside this range of path minima
+S3_min_events = 2             # P1-P3 all met on >= 2 of E1, E2, E3
+
+# ---- Events. Day 0 = onset hour from the rule above.
+# `min_time` = UTC hour of minimum Dst in the OMNI2 record at selection time.
+[[events]]
+id = "E0"
+name = "March 1989 superstorm (calibration only; never forecast)"
+min_time = "1989-03-14T01:00"
+role = "calibration"
+
+[[events]]
+id = "E1"
+name = "November 2003 storm (Gannons paper anchor event)"
+min_time = "2003-11-20T20:00"
+role = "robustness"
+
+[[events]]
+id = "E2"
+name = "February 2022 moderate storm (Gannons paper anchor event; Starlink losses)"
+min_time = "2022-02-03T10:00"
+role = "robustness"
+
+[[events]]
+id = "E3"
+name = "October 2024 storm (second-strongest storm of the 2024 mega-constellation era)"
+min_time = "2024-10-11T01:00"
+role = "robustness"
+
+[[events]]
+id = "E4"
+name = "May 2024 'Gannon' storm (G5)"
+min_time = "2024-05-11T02:00"
+role = "primary"
+
+[[events]]
+id = "E5"
+name = "November 2025 storm (after TimesFM 2.5 release)"
+min_time = "2025-11-12T04:00"
+role = "post_release"
+
+[[events]]
+id = "E6"
+name = "January 2026 storm (after TimesFM 2.5 release)"
+min_time = "2026-01-20T16:00"
+role = "post_release"
+
+# Sensitivity runs on the E4 onset, reported outside the verdict.
+[[sensitivity]]
+id = "E4_onset_m6h"
+base = "E4"
+shift_hours = -6
+
+[[sensitivity]]
+id = "E4_onset_p6h"
+base = "E4"
+shift_hours = 6

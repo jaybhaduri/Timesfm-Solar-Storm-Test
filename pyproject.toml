@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "timesfm-solar-storm-test"
+version = "0.1.0"
+description = "Frozen (not pre-registered) test of TimesFM 3.0 and 2.5 on hourly Dst through severe geomagnetic storms"
+requires-python = ">=3.11"
+
+[tool.setuptools.packages.find]
+where = ["src"]
