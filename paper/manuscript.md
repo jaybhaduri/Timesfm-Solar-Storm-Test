@@ -202,8 +202,6 @@ All code, the frozen protocol (`config/protocol.toml`, `PROTOCOL.md`), the freez
 
 ## Declarations
 
-**AI assistance.** The analysis pipeline, scripts and drafts of this manuscript were produced with Claude Code (Anthropic). The author reviewed the design, the results and the text.
-
 **Competing interests.** The author is affiliated with CapaCloud Corp (Defense.Codes), which provided the compute. The author declares no other funding and no other competing interests.
 
 **Acknowledgements.** Hourly Dst is from the World Data Center for Geomagnetism, Kyoto, as distributed in NASA/GSFC SPDF OMNI2. The study design draws on the "A Thousand Gannons" working paper and its outline from the PHINN collaboration.
