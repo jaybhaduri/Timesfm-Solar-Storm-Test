@@ -200,7 +200,7 @@ Zero-shot TimesFM 3.0 recovers the central shape of the recovery phase after sev
 
 All code, the frozen protocol (`config/protocol.toml`, `PROTOCOL.md`), the freeze record (`freeze/freeze.json`, `freeze/thresholds.json`), the 32 sealed scenario files with `MANIFEST.sha256`, `scores.json`, `REPORT.md`, the figures and the post-hoc scripts are in the repository https://github.com/jaybhaduri/Timesfm-Solar-Storm-Test (commits: freeze `7d82938`, sealed outputs `06a483f`, deviations note `5130bd4`, manuscript and post-hoc scripts `a78e830`). Code is Apache-2.0. TimesFM 3.0 weights are not redistributed and remain under Google's `timesfm-non-commercial-license-v1.0`; TimesFM 2.5 is Apache-2.0. The OMNI2 CSV snapshot (13 MB) is not committed; its SHA-256 (`477a4730dd6a301f1728b2a5cfb54a993313911364c517f7458a2e966819a96c`) is. It can be rebuilt with `python -m storm snapshot` from the public NASA SPDF files, although later revisions of recent values may change the hash. The repository is public.
 
-## Declarations
+## Declaration
 
 **Competing interests.** The author is affiliated with CapaCloud Corp (Capa.Cloud), which provided the compute. The author declares no other funding and no other competing interests.
 
