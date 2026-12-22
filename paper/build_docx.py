@@ -14,6 +14,9 @@ doc = Document()
 sec = doc.sections[0]
 sec.page_width, sec.page_height = Inches(8.27), Inches(11.69)
 sec.left_margin = sec.right_margin = Inches(0.95); sec.top_margin = sec.bottom_margin = Inches(0.9)
+# Continuous line numbers (requested by Advances in Space Research). lnNumType must follow pgMar in sectPr.
+ln_num = OxmlElement("w:lnNumType"); ln_num.set(qn("w:countBy"), "1"); ln_num.set(qn("w:restart"), "continuous")
+sec._sectPr.find(qn("w:pgMar")).addnext(ln_num)
 st = doc.styles["Normal"]; st.font.name = "Calibri"; st.font.size = Pt(10.5)
 st.element.rPr.rFonts.set(qn("w:eastAsia"), "Calibri")
 st.paragraph_format.space_after = Pt(6); st.paragraph_format.line_spacing = 1.15
